@@ -48,6 +48,21 @@
                 android:textSize="11sp"
                 app:backgroundTint="@color/violet_bg"
                 app:cornerRadius="18dp" />
+
+            <Button
+                android:id="@+id/btnSettings"
+                style="@style/Widget.Material3.Button.TonalButton"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="6dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:paddingHorizontal="12dp"
+                android:text="إعدادات"
+                android:textColor="@color/cyan"
+                android:textSize="11sp"
+                app:backgroundTint="#1F22D3EE"
+                app:cornerRadius="18dp" />
         </LinearLayout>
 
         <!-- Logo & Title -->
@@ -111,7 +126,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="أدخل رابط الفيديو أو المقطع الصوتي"
+                    android:text="أدخل رابطاً أو ابحث في YouTube"
                     android:textColor="@color/text_primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
@@ -146,7 +161,7 @@
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:background="@null"
-                    android:hint="https://www.youtube.com/watch?v=..."
+                    android:hint="رابط فيديو أو اسم للبحث في YouTube..."
                     android:imeOptions="actionGo"
                     android:inputType="textUri"
                     android:maxLines="1"
@@ -189,11 +204,77 @@
                 android:layout_height="52dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_gradient_btn"
-                android:text="جلب التفاصيل"
+                android:text="جلب التفاصيل / بحث"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold"
                 app:backgroundTint="@null" />
+
+            <Button
+                android:id="@+id/btnLocalToMp3"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginTop="8dp"
+                android:text="تحويل فيديو من الهاتف إلى MP3"
+                android:textColor="@color/cyan"
+                android:textSize="12sp"
+                app:cornerRadius="12dp" />
+        </LinearLayout>
+
+        <!-- Search Results Card (YouTube direct search) -->
+        <LinearLayout
+            android:id="@+id/cardSearchResults"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="نتائج البحث في YouTube (اضغط لاختيار فيديو)"
+                android:textColor="@color/cyan"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/layoutSearchResults"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- Download Queue Card -->
+        <LinearLayout
+            android:id="@+id/cardQueue"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="14dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvQueueTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="طابور التحميل (0)"
+                android:textColor="@color/violet_light"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/layoutQueueItems"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
         </LinearLayout>
 
         <!-- Error Box -->
@@ -517,7 +598,7 @@
                     app:trackThickness="8dp" />
             </LinearLayout>
 
-            <!-- Download Button -->
+            <!-- Download Button + Queue + Thumbnail HD -->
             <Button
                 android:id="@+id/btnDownload"
                 android:layout_width="match_parent"
@@ -529,6 +610,39 @@
                 android:textSize="15sp"
                 android:textStyle="bold"
                 app:backgroundTint="@null" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnAddToQueue"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="+ إضافة للطابور"
+                    android:textColor="@color/violet_light"
+                    android:textSize="12sp"
+                    app:backgroundTint="@color/violet_bg"
+                    app:cornerRadius="12dp" />
+
+                <Button
+                    android:id="@+id/btnSaveThumbnail"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="حفظ الغلاف HD"
+                    android:textColor="@color/cyan"
+                    android:textSize="12sp"
+                    app:backgroundTint="#1F22D3EE"
+                    app:cornerRadius="12dp" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- My Downloads Section (Real files in Download/Hammil with Open/Share/Delete) -->

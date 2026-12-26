@@ -1,6 +1,7 @@
 package com.hammil.nativeapp
 
 import android.Manifest
+import android.app.AlertDialog
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,13 +10,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.media.MediaScannerConnection
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.Patterns
@@ -43,9 +48,18 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
+
+private data class QueueItem(
+    val url: String,
+    val title: String,
+    val isAudio: Boolean,
+    val format: String,
+    val quality: String
+)
 
 class MainActivity : AppCompatActivity() {
 
@@ -71,10 +85,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val downloadDir: File
-        get() = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "Hammil"
-        )
+        get() {
+            val folderPref = metaPrefs.getString("save_folder", "Download") ?: "Download"
+            val baseDir = when (folderPref) {
+                "Movies" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES)
+                "Music" -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC)
+                else -> Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            }
+            return File(baseDir, "Hammil")
+        }
+
+    private val downloadQueue = mutableListOf<QueueItem>()
+    private var isProcessingQueue: Boolean = false
+
+    private val pickLocalVideoLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            convertLocalVideoToMp3(uri)
+        }
+    }
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -196,6 +226,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnClear.setOnClickListener {
             binding.etUrl.setText("")
             binding.cardPreview.visibility = View.GONE
+            binding.cardSearchResults.visibility = View.GONE
             binding.tvError.visibility = View.GONE
             binding.tvDetectedPlatform.visibility = View.GONE
             binding.etTrimStart.setText("")
@@ -205,6 +236,12 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnFetchInfo.setOnClickListener { fetchInfo() }
         binding.btnUpdateYtdlp.setOnClickListener { updateYtDlp(silent = false) }
+        binding.btnSettings.setOnClickListener { showSettingsDialog() }
+        binding.btnLocalToMp3.setOnClickListener {
+            pickLocalVideoLauncher.launch(arrayOf("video/*"))
+        }
+        binding.btnAddToQueue.setOnClickListener { addCurrentToQueue() }
+        binding.btnSaveThumbnail.setOnClickListener { saveCurrentThumbnailHd() }
 
         binding.toggleMode.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
@@ -360,9 +397,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun fetchInfo() {
-        val url = binding.etUrl.text?.toString()?.trim().orEmpty()
-        if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) {
-            showError("يرجى إدخال رابط صالح يبدأ بـ https:// أو http://")
+        val input = binding.etUrl.text?.toString()?.trim().orEmpty()
+        if (input.isBlank()) {
+            showError("يرجى إدخال رابط فيديو أو كتابة كلمة للبحث في YouTube")
             return
         }
 
@@ -371,28 +408,336 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        currentUrl = url
+        // إذا كتب المستخدم نصاً بدلاً من رابط، نبحث في YouTube تلقائياً!
+        if (!input.startsWith("http://") && !input.startsWith("https://")) {
+            searchYouTube(input)
+            return
+        }
+
+        currentUrl = input
         binding.tvError.visibility = View.GONE
         binding.cardPreview.visibility = View.GONE
+        binding.cardSearchResults.visibility = View.GONE
         binding.btnFetchInfo.isEnabled = false
         binding.btnFetchInfo.text = "جاري جلب التفاصيل..."
 
         lifecycleScope.launch {
             try {
                 val info = withContext(Dispatchers.IO) {
-                    val infoRequest = YoutubeDLRequest(url).apply {
+                    val infoRequest = YoutubeDLRequest(input).apply {
                         addOption("--no-warnings")
                         addOption("--no-playlist")
                     }
                     YoutubeDL.getInstance().getInfo(infoRequest)
                 }
                 currentInfo = info
-                populatePreview(info, url)
+                populatePreview(info, input)
             } catch (e: Exception) {
                 showError(translateError(e))
             } finally {
                 binding.btnFetchInfo.isEnabled = true
-                binding.btnFetchInfo.text = "جلب التفاصيل"
+                binding.btnFetchInfo.text = "جلب التفاصيل / بحث"
+            }
+        }
+    }
+
+    private fun searchYouTube(query: String) {
+        binding.tvError.visibility = View.GONE
+        binding.cardPreview.visibility = View.GONE
+        binding.cardSearchResults.visibility = View.GONE
+        binding.btnFetchInfo.isEnabled = false
+        binding.btnFetchInfo.text = "جاري البحث في YouTube..."
+
+        lifecycleScope.launch {
+            try {
+                val jsonOut = withContext(Dispatchers.IO) {
+                    val req = YoutubeDLRequest("ytsearch5:$query").apply {
+                        addOption("--flat-playlist")
+                        addOption("--dump-single-json")
+                        addOption("--no-warnings")
+                    }
+                    YoutubeDL.getInstance().execute(req).out
+                }
+                val root = JSONObject(jsonOut)
+                val entries = root.optJSONArray("entries") ?: JSONArray()
+                binding.layoutSearchResults.removeAllViews()
+
+                if (entries.length() == 0) {
+                    showError("لم يتم العثور على نتائج لـ «$query».")
+                    return@launch
+                }
+
+                for (i in 0 until entries.length()) {
+                    val item = entries.optJSONObject(i) ?: continue
+                    val videoId = item.optString("id")
+                    val videoUrl = item.optString("url").takeIf { it.startsWith("http") }
+                        ?: if (videoId.isNotBlank()) "https://www.youtube.com/watch?v=$videoId" else continue
+                    val title = item.optString("title", "بدون عنوان")
+                    val uploader = item.optString("uploader", item.optString("channel", ""))
+                    val duration = item.optInt("duration", 0)
+
+                    val row = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setBackgroundResource(R.drawable.bg_input)
+                        setPadding(24, 18, 24, 18)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = 10 }
+                        setOnClickListener {
+                            binding.etUrl.setText(videoUrl)
+                            binding.cardSearchResults.visibility = View.GONE
+                            fetchInfo()
+                        }
+                    }
+                    val tvTitle = TextView(this@MainActivity).apply {
+                        text = title
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
+                        textSize = 13f
+                        maxLines = 2
+                    }
+                    val metaText = listOfNotNull(
+                        uploader.takeIf { it.isNotBlank() },
+                        formatDuration(duration).takeIf { it.isNotBlank() }
+                    ).joinToString(" • ")
+                    val tvMeta = TextView(this@MainActivity).apply {
+                        text = metaText.ifBlank { "YouTube" }
+                        setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cyan))
+                        textSize = 11f
+                    }
+                    row.addView(tvTitle)
+                    row.addView(tvMeta)
+                    binding.layoutSearchResults.addView(row)
+                }
+                binding.cardSearchResults.visibility = View.VISIBLE
+            } catch (e: Exception) {
+                showError(translateError(e))
+            } finally {
+                binding.btnFetchInfo.isEnabled = true
+                binding.btnFetchInfo.text = "جلب التفاصيل / بحث"
+            }
+        }
+    }
+
+    private fun isOnWifi(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
+    private fun showSettingsDialog() {
+        val wifiOnly = metaPrefs.getBoolean("wifi_only", false)
+        val saveFolder = metaPrefs.getString("save_folder", "Download") ?: "Download"
+        val defaultQuality = metaPrefs.getString("default_quality", "720p") ?: "720p"
+
+        val items = arrayOf(
+            "التحميل عبر الواي فاي فقط: ${if (wifiOnly) "مفعّل ✓" else "متوقف"}",
+            "مجلد الحفظ: $saveFolder/Hammil",
+            "الجودة الافتراضية: $defaultQuality"
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("إعدادات حمّل (v3.0)")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        metaPrefs.edit().putBoolean("wifi_only", !wifiOnly).apply()
+                        showToast(if (!wifiOnly) "تم تفعيل التحميل عبر الواي فاي فقط" else "تم السماح بالتحميل عبر البيانات")
+                    }
+                    1 -> {
+                        val folders = arrayOf("Download", "Movies", "Music")
+                        AlertDialog.Builder(this)
+                            .setTitle("اختر مجلد الحفظ")
+                            .setItems(folders) { _, idx ->
+                                metaPrefs.edit().putString("save_folder", folders[idx]).apply()
+                                renderDownloadedFiles()
+                                showToast("تم تعيين مجلد الحفظ: ${folders[idx]}/Hammil")
+                            }
+                            .show()
+                    }
+                    2 -> {
+                        val qs = arrayOf("1080p", "720p", "480p", "360p")
+                        AlertDialog.Builder(this)
+                            .setTitle("الجودة الافتراضية للفيديو")
+                            .setItems(qs) { _, idx ->
+                                metaPrefs.edit().putString("default_quality", qs[idx]).apply()
+                                showToast("تم تعيين الجودة الافتراضية: ${qs[idx]}")
+                            }
+                            .show()
+                    }
+                }
+            }
+            .setPositiveButton("إغلاق", null)
+            .show()
+    }
+
+    private fun saveCurrentThumbnailHd() {
+        val info = currentInfo ?: return
+        val thumbUrl = info.thumbnail
+        if (thumbUrl.isNullOrBlank()) {
+            showToast("لا توجد صورة مصغرة متاحة")
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val savedFile = withContext(Dispatchers.IO) {
+                    val bmp = loadBitmap(thumbUrl) ?: throw Exception("فشل تحميل الصورة")
+                    val picsDir = File(
+                        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                        "Hammil"
+                    )
+                    if (!picsDir.exists()) picsDir.mkdirs()
+                    val safeName = (info.title ?: "thumbnail")
+                        .replace(Regex("[<>:\"/\\\\|?*]"), "")
+                        .take(50)
+                        .trim()
+                        .ifBlank { "thumbnail" }
+                    val out = File(picsDir, "${safeName}_${System.currentTimeMillis() % 10000}.jpg")
+                    FileOutputStream(out).use { fos ->
+                        bmp.compress(Bitmap.CompressFormat.JPEG, 95, fos)
+                    }
+                    out
+                }
+                MediaScannerConnection.scanFile(this@MainActivity, arrayOf(savedFile.absolutePath), null, null)
+                showToast("تم حفظ الغلاف في Pictures/Hammil")
+            } catch (_: Exception) {
+                showError("تعذّر حفظ الصورة المصغرة.")
+            }
+        }
+    }
+
+    private fun addCurrentToQueue() {
+        val info = currentInfo ?: return
+        if (currentUrl.isBlank()) return
+        val item = QueueItem(
+            url = currentUrl,
+            title = info.title ?: "ملف بدون عنوان",
+            isAudio = isAudioMode,
+            format = selectedFormat,
+            quality = selectedQuality
+        )
+        downloadQueue.add(item)
+        renderQueue()
+        showToast("تمت الإضافة لطابور التحميل")
+        if (!isDownloading && !isProcessingQueue) {
+            processNextInQueue()
+        }
+    }
+
+    private fun renderQueue() {
+        if (downloadQueue.isEmpty()) {
+            binding.cardQueue.visibility = View.GONE
+            return
+        }
+        binding.cardQueue.visibility = View.VISIBLE
+        binding.tvQueueTitle.text = "طابور التحميل (${downloadQueue.size})"
+        binding.layoutQueueItems.removeAllViews()
+        downloadQueue.forEachIndexed { idx, item ->
+            val tv = TextView(this).apply {
+                text = "${idx + 1}. ${item.title} (${item.format.uppercase()} • ${item.quality})"
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                textSize = 12f
+                maxLines = 1
+                setPadding(4, 6, 4, 6)
+            }
+            binding.layoutQueueItems.addView(tv)
+        }
+    }
+
+    private fun processNextInQueue() {
+        if (downloadQueue.isEmpty() || isDownloading) {
+            isProcessingQueue = false
+            return
+        }
+        isProcessingQueue = true
+        val next = downloadQueue.removeAt(0)
+        renderQueue()
+        currentUrl = next.url
+        isAudioMode = next.isAudio
+        selectedFormat = next.format
+        selectedQuality = next.quality
+        startDownload(overrideTitle = next.title)
+    }
+
+    private fun findFfmpegBinary(): File? {
+        val nativeLib = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        if (nativeLib.exists()) return nativeLib
+        val pkgBin = File(filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg")
+        if (pkgBin.exists()) return pkgBin
+        return null
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                return cursor.getString(idx) ?: "video_${System.currentTimeMillis()}"
+            }
+        }
+        return "video_${System.currentTimeMillis()}"
+    }
+
+    private fun convertLocalVideoToMp3(uri: Uri) {
+        if (!HammilApp.isEngineReady) {
+            showError("المحرك لا يزال قيد التهيئة، انتظر لحظة.")
+            return
+        }
+        val ffmpeg = findFfmpegBinary()
+        if (ffmpeg == null) {
+            showError("تعذّر العثور على أداة ffmpeg داخل الهاتف.")
+            return
+        }
+
+        binding.layoutProgress.visibility = View.VISIBLE
+        binding.progressBar.isIndeterminate = true
+        binding.tvProgressStatus.text = "جاري تحويل الفيديو إلى MP3..."
+        binding.btnLocalToMp3.isEnabled = false
+
+        lifecycleScope.launch {
+            var tempInput: File? = null
+            try {
+                val outFile = withContext(Dispatchers.IO) {
+                    val rawName = resolveDisplayName(uri).substringBeforeLast(".")
+                    val safeName = rawName.replace(Regex("[<>:\"/\\\\|?*]"), "").take(70).trim().ifBlank { "audio" }
+                    val inputFile = File(cacheDir, "convert_${System.currentTimeMillis()}.mp4")
+                    tempInput = inputFile
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(inputFile).use { output -> input.copyTo(output) }
+                    } ?: throw Exception("تعذّرت قراءة ملف الفيديو")
+
+                    if (!downloadDir.exists()) downloadDir.mkdirs()
+                    val outputMp3 = File(downloadDir, "$safeName.mp3")
+
+                    val process = ProcessBuilder(
+                        ffmpeg.absolutePath,
+                        "-y",
+                        "-i", inputFile.absolutePath,
+                        "-vn",
+                        "-acodec", "libmp3lame",
+                        "-ab", "192k",
+                        outputMp3.absolutePath
+                    ).redirectErrorStream(true).start()
+
+                    val exitCode = process.waitFor()
+                    if (exitCode != 0 || !outputMp3.exists()) {
+                        throw Exception("فشل التحويل عبر ffmpeg (code $exitCode)")
+                    }
+                    outputMp3
+                }
+
+                MediaScannerConnection.scanFile(this@MainActivity, arrayOf(outFile.absolutePath), null, null)
+                lastDownloadedFile = outFile
+                binding.tvLastDownloadTitle.text = "تم التحويل إلى MP3: ${outFile.name}"
+                binding.cardLastDownload.visibility = View.VISIBLE
+                renderDownloadedFiles()
+                showToast("تم التحويل وحفظ MP3 في ${downloadDir.parentFile?.name}/Hammil")
+            } catch (e: Exception) {
+                showError("تعذّر تحويل الفيديو: ${e.message?.take(160) ?: "خطأ غير معروف"}")
+            } finally {
+                tempInput?.delete()
+                binding.layoutProgress.visibility = View.GONE
+                binding.btnLocalToMp3.isEnabled = true
             }
         }
     }
@@ -440,7 +785,11 @@ class MainActivity : AppCompatActivity() {
         val defaultChoice = if (isAudioMode) {
             "192"
         } else {
-            choices.firstOrNull { it == "720p" } ?: choices.firstOrNull() ?: "best"
+            val savedDefault = metaPrefs.getString("default_quality", "720p") ?: "720p"
+            choices.firstOrNull { it == savedDefault }
+                ?: choices.firstOrNull { it == "720p" }
+                ?: choices.firstOrNull()
+                ?: "best"
         }
         selectedQuality = defaultChoice
 
@@ -593,9 +942,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun startDownload() {
+    private fun startDownload(overrideTitle: String? = null) {
         if (isDownloading || currentUrl.isBlank()) return
-        val info = currentInfo ?: return
+        val displayTitle = overrideTitle ?: currentInfo?.title ?: "ملف محمّل"
+
+        if (metaPrefs.getBoolean("wifi_only", false) && !isOnWifi()) {
+            showError("وضع «الواي فاي فقط» مفعّل في الإعدادات. اتصل بالواي فاي أو أوقف الخيار من زر الإعدادات.")
+            return
+        }
 
         isDownloading = true
         binding.tvError.visibility = View.GONE
@@ -609,7 +963,6 @@ class MainActivity : AppCompatActivity() {
 
         if (!downloadDir.exists()) downloadDir.mkdirs()
 
-        val displayTitle = info.title ?: "ملف محمّل"
         updateProgressNotification(displayTitle, 0, true)
 
         lifecycleScope.launch {
@@ -686,6 +1039,11 @@ class MainActivity : AppCompatActivity() {
                 activeProcessId = null
                 binding.layoutProgress.visibility = View.GONE
                 binding.btnDownload.isEnabled = true
+                if (downloadQueue.isNotEmpty()) {
+                    processNextInQueue()
+                } else {
+                    isProcessingQueue = false
+                }
             }
         }
     }
