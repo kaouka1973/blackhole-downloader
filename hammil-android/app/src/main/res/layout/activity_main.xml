@@ -99,6 +99,7 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvTagline"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -123,6 +124,7 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvUrlLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -234,6 +236,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/tvSearchHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="نتائج البحث في YouTube (اضغط لاختيار فيديو)"
@@ -337,9 +340,9 @@
                     android:layout_height="44dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:text="مشاركة (واتساب/تيليغرام...)"
+                    android:text="مشاركة"
                     android:textColor="@color/cyan"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textStyle="bold"
                     app:backgroundTint="#1F22D3EE"
                     app:cornerRadius="12dp" />
@@ -483,6 +486,7 @@
 
             <!-- Trim & Extra Options -->
             <TextView
+                android:id="@+id/tvTrimLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -661,6 +665,7 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvDownloadsHeader"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -713,6 +718,7 @@
                 android:orientation="horizontal">
 
                 <TextView
+                    android:id="@+id/tvHistoryHeader"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"

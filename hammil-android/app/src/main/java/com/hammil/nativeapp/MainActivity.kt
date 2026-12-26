@@ -130,6 +130,7 @@ class MainActivity : AppCompatActivity() {
         createNotificationChannel()
         requestNotificationPermissionIfNeeded()
         setupUi()
+        applyLanguage()
         initEngineInBackground()
         renderDownloadedFiles()
         renderHistory()
@@ -237,6 +238,7 @@ class MainActivity : AppCompatActivity() {
         binding.btnFetchInfo.setOnClickListener { fetchInfo() }
         binding.btnUpdateYtdlp.setOnClickListener { updateYtDlp(silent = false) }
         binding.btnSettings.setOnClickListener { showSettingsDialog() }
+        binding.tvError.setOnClickListener { binding.tvError.visibility = View.GONE }
         binding.btnLocalToMp3.setOnClickListener {
             pickLocalVideoLauncher.launch(arrayOf("video/*"))
         }
@@ -526,49 +528,146 @@ class MainActivity : AppCompatActivity() {
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
 
+    private fun lang(): String = metaPrefs.getString("app_lang", "ar") ?: "ar"
+
+    private fun tr(ar: String, fr: String, en: String): String = when (lang()) {
+        "fr" -> fr
+        "en" -> en
+        else -> ar
+    }
+
+    private fun applyLanguage() {
+        val isRtl = lang() == "ar"
+        binding.root.layoutDirection = if (isRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+
+        binding.tvTagline.text = tr(
+            "حمّل الفيديوهات والموسيقى مباشرة على هاتفك بدون سيرفر",
+            "Téléchargez vidéos et musiques directement sans serveur",
+            "Download videos & music directly on your phone without a server"
+        )
+        binding.tvEngineStatus.text = if (HammilApp.isEngineReady) {
+            tr("المحرك جاهز (بدون سيرفر)", "Moteur prêt (sans serveur)", "Engine ready (serverless)")
+        } else {
+            tr("جاري تهيئة المحرك...", "Initialisation...", "Initializing engine...")
+        }
+        binding.btnUpdateYtdlp.text = tr("تحديث yt-dlp", "MàJ yt-dlp", "Update yt-dlp")
+        binding.btnSettings.text = tr("إعدادات", "Paramètres", "Settings")
+        binding.tvUrlLabel.text = tr(
+            "أدخل رابطاً أو ابحث في YouTube",
+            "Collez un lien ou recherchez sur YouTube",
+            "Enter a link or search YouTube"
+        )
+        binding.etUrl.hint = tr(
+            "رابط فيديو أو اسم للبحث في YouTube...",
+            "Lien vidéo ou recherche YouTube...",
+            "Video URL or YouTube search..."
+        )
+        binding.btnPaste.text = tr("لصق", "Coller", "Paste")
+        binding.btnClear.text = tr("مسح", "Effacer", "Clear")
+        binding.btnFetchInfo.text = tr("جلب التفاصيل / بحث", "Analyser / Rechercher", "Fetch / Search")
+        binding.btnLocalToMp3.text = tr(
+            "تحويل فيديو من الهاتف إلى MP3",
+            "Convertir une vidéo locale en MP3",
+            "Convert local video to MP3"
+        )
+        binding.tvSearchHeader.text = tr(
+            "نتائج البحث في YouTube (اضغط لاختيار فيديو)",
+            "Résultats YouTube (appuyez pour choisir)",
+            "YouTube results (tap to select)"
+        )
+        binding.btnOpenLast.text = tr("فتح الملف", "Ouvrir", "Open file")
+        binding.btnShareLast.text = tr("مشاركة", "Partager", "Share")
+        binding.btnModeVideo.text = tr("فيديو", "Vidéo", "Video")
+        binding.btnModeAudio.text = tr("صوت", "Audio", "Audio")
+        binding.tvTrimLabel.text = tr(
+            "قص مقطع محدد (اختياري):",
+            "Découper un extrait (optionnel) :",
+            "Trim clip (optional):"
+        )
+        binding.etTrimStart.hint = tr("من (مثال: 0:30)", "Début (ex: 0:30)", "Start (e.g. 0:30)")
+        binding.etTrimEnd.hint = tr("إلى (مثال: 1:15)", "Fin (ex: 1:15)", "End (e.g. 1:15)")
+        binding.cbSubtitles.text = tr("ترجمة عربية (.srt)", "Sous-titres AR (.srt)", "Arabic subtitles (.srt)")
+        binding.cbPlaylist.text = tr("قائمة تشغيل كاملة", "Playlist complète", "Full playlist")
+        binding.btnAddToQueue.text = tr("+ إضافة للطابور", "+ Ajouter à la file", "+ Add to queue")
+        binding.btnSaveThumbnail.text = tr("حفظ الغلاف HD", "Miniature HD", "Save cover HD")
+        binding.btnRefreshDownloads.text = tr("تحديث", "Actualiser", "Refresh")
+        binding.tvDownloadsEmpty.text = tr("لا توجد ملفات محمّلة بعد", "Aucun fichier téléchargé", "No downloaded files yet")
+        binding.tvHistoryHeader.text = tr("سجل الروابط", "Historique des liens", "Link history")
+        binding.btnClearHistory.text = tr("مسح الكل", "Tout effacer", "Clear all")
+        binding.tvHistoryEmpty.text = tr(
+            "ستظهر هنا آخر الروابط التي قمت بتحميلها",
+            "Vos derniers liens téléchargés apparaîtront ici",
+            "Your recently downloaded links will appear here"
+        )
+        binding.btnCancel.text = tr("إلغاء", "Annuler", "Cancel")
+        updateDownloadButtonText()
+        renderDownloadedFiles()
+    }
+
     private fun showSettingsDialog() {
         val wifiOnly = metaPrefs.getBoolean("wifi_only", false)
         val saveFolder = metaPrefs.getString("save_folder", "Download") ?: "Download"
         val defaultQuality = metaPrefs.getString("default_quality", "720p") ?: "720p"
+        val langLabel = when (lang()) {
+            "fr" -> "Français"
+            "en" -> "English"
+            else -> "العربية"
+        }
 
         val items = arrayOf(
-            "التحميل عبر الواي فاي فقط: ${if (wifiOnly) "مفعّل ✓" else "متوقف"}",
-            "مجلد الحفظ: $saveFolder/Hammil",
-            "الجودة الافتراضية: $defaultQuality"
+            "${tr("اللغة", "Langue", "Language")}: $langLabel",
+            "${tr("التحميل عبر الواي فاي فقط", "Wi-Fi uniquement", "Wi-Fi only")}: ${if (wifiOnly) "✓" else "✗"}",
+            "${tr("مجلد الحفظ", "Dossier", "Save folder")}: $saveFolder/Hammil",
+            "${tr("الجودة الافتراضية", "Qualité par défaut", "Default quality")}: $defaultQuality"
         )
 
         AlertDialog.Builder(this)
-            .setTitle("إعدادات حمّل (v3.0)")
+            .setTitle("${tr("إعدادات حمّل", "Paramètres Hammil", "Hammil Settings")} (v3.1.0)")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
-                        metaPrefs.edit().putBoolean("wifi_only", !wifiOnly).apply()
-                        showToast(if (!wifiOnly) "تم تفعيل التحميل عبر الواي فاي فقط" else "تم السماح بالتحميل عبر البيانات")
-                    }
-                    1 -> {
-                        val folders = arrayOf("Download", "Movies", "Music")
+                        val langs = arrayOf("العربية", "Français", "English")
+                        val codes = arrayOf("ar", "fr", "en")
                         AlertDialog.Builder(this)
-                            .setTitle("اختر مجلد الحفظ")
-                            .setItems(folders) { _, idx ->
-                                metaPrefs.edit().putString("save_folder", folders[idx]).apply()
-                                renderDownloadedFiles()
-                                showToast("تم تعيين مجلد الحفظ: ${folders[idx]}/Hammil")
+                            .setTitle(tr("اختر اللغة", "Choisir la langue", "Choose language"))
+                            .setItems(langs) { _, idx ->
+                                metaPrefs.edit().putString("app_lang", codes[idx]).apply()
+                                applyLanguage()
+                                showToast(tr("تم تغيير اللغة إلى العربية", "Langue changée en Français", "Language changed to English"))
                             }
                             .show()
                     }
+                    1 -> {
+                        metaPrefs.edit().putBoolean("wifi_only", !wifiOnly).apply()
+                        showToast(
+                            if (!wifiOnly) tr("تم تفعيل التحميل عبر الواي فاي فقط", "Mode Wi-Fi uniquement activé", "Wi-Fi only enabled")
+                            else tr("تم السماح بالتحميل عبر البيانات", "Données mobiles autorisées", "Mobile data allowed")
+                        )
+                    }
                     2 -> {
+                        val folders = arrayOf("Download", "Movies", "Music")
+                        AlertDialog.Builder(this)
+                            .setTitle(tr("اختر مجلد الحفظ", "Choisir le dossier", "Choose save folder"))
+                            .setItems(folders) { _, idx ->
+                                metaPrefs.edit().putString("save_folder", folders[idx]).apply()
+                                renderDownloadedFiles()
+                                showToast("${folders[idx]}/Hammil")
+                            }
+                            .show()
+                    }
+                    3 -> {
                         val qs = arrayOf("1080p", "720p", "480p", "360p")
                         AlertDialog.Builder(this)
-                            .setTitle("الجودة الافتراضية للفيديو")
+                            .setTitle(tr("الجودة الافتراضية للفيديو", "Qualité vidéo par défaut", "Default video quality"))
                             .setItems(qs) { _, idx ->
                                 metaPrefs.edit().putString("default_quality", qs[idx]).apply()
-                                showToast("تم تعيين الجودة الافتراضية: ${qs[idx]}")
+                                showToast(qs[idx])
                             }
                             .show()
                     }
                 }
             }
-            .setPositiveButton("إغلاق", null)
+            .setPositiveButton(tr("إغلاق", "Fermer", "Close"), null)
             .show()
     }
 
@@ -660,12 +759,19 @@ class MainActivity : AppCompatActivity() {
         startDownload(overrideTitle = next.title)
     }
 
-    private fun findFfmpegBinary(): File? {
-        val nativeLib = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
-        if (nativeLib.exists()) return nativeLib
-        val pkgBin = File(filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg")
-        if (pkgBin.exists()) return pkgBin
-        return null
+    private fun findFfmpegBinary(): Pair<File, String>? {
+        val candidates = listOf(
+            File(noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+            File(filesDir, "youtubedl-android/packages/ffmpeg/usr/bin/ffmpeg"),
+            File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
+        )
+        val bin = candidates.firstOrNull { it.exists() } ?: return null
+        val libDirs = listOfNotNull(
+            File(noBackupFilesDir, "youtubedl-android/packages/ffmpeg/usr/lib").takeIf { it.exists() }?.absolutePath,
+            File(filesDir, "youtubedl-android/packages/ffmpeg/usr/lib").takeIf { it.exists() }?.absolutePath,
+            applicationInfo.nativeLibraryDir
+        ).distinct().joinToString(":")
+        return bin to libDirs
     }
 
     private fun resolveDisplayName(uri: Uri): String {
@@ -683,11 +789,12 @@ class MainActivity : AppCompatActivity() {
             showError("المحرك لا يزال قيد التهيئة، انتظر لحظة.")
             return
         }
-        val ffmpeg = findFfmpegBinary()
-        if (ffmpeg == null) {
+        val ffmpegPair = findFfmpegBinary()
+        if (ffmpegPair == null) {
             showError("تعذّر العثور على أداة ffmpeg داخل الهاتف.")
             return
         }
+        val (ffmpeg, ldLibraryPath) = ffmpegPair
 
         binding.layoutProgress.visibility = View.VISIBLE
         binding.progressBar.isIndeterminate = true
@@ -709,19 +816,26 @@ class MainActivity : AppCompatActivity() {
                     if (!downloadDir.exists()) downloadDir.mkdirs()
                     val outputMp3 = File(downloadDir, "$safeName.mp3")
 
-                    val process = ProcessBuilder(
+                    val pb = ProcessBuilder(
                         ffmpeg.absolutePath,
                         "-y",
                         "-i", inputFile.absolutePath,
                         "-vn",
                         "-acodec", "libmp3lame",
-                        "-ab", "192k",
+                        "-b:a", "192k",
                         outputMp3.absolutePath
-                    ).redirectErrorStream(true).start()
+                    ).redirectErrorStream(true)
+                    pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
 
+                    val process = pb.start()
+                    val outputLog = process.inputStream.bufferedReader().readText()
                     val exitCode = process.waitFor()
                     if (exitCode != 0 || !outputMp3.exists()) {
-                        throw Exception("فشل التحويل عبر ffmpeg (code $exitCode)")
+                        val lastErr = outputLog.lines()
+                            .lastOrNull { it.isNotBlank() }
+                            ?.take(120)
+                            ?: "code $exitCode"
+                        throw Exception("فشل التحويل: $lastErr")
                     }
                     outputMp3
                 }
@@ -816,12 +930,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateDownloadButtonText() {
         val ext = selectedFormat.uppercase()
+        val prefix = tr("تحميل الآن", "Télécharger", "Download")
         val label = if (isAudioMode) {
-            "تحميل الآن ($ext • ${selectedQuality}kbps)"
+            "$prefix ($ext • ${selectedQuality}kbps)"
         } else if (selectedQuality == "best") {
-            "تحميل الآن ($ext • أفضل جودة)"
+            "$prefix ($ext • ${tr("أفضل جودة", "Meilleure", "Best")})"
         } else {
-            "تحميل الآن ($ext • $selectedQuality)"
+            "$prefix ($ext • $selectedQuality)"
         }
         binding.btnDownload.text = label
     }
@@ -1114,7 +1229,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderDownloadedFiles() {
         binding.layoutDownloadedFiles.removeAllViews()
-        val files = listMediaFiles().take(15)
+        val allFiles = listMediaFiles()
+        val totalBytes = allFiles.sumOf { it.length() }
+        val baseTitle = tr("تحميلاتي", "Mes téléchargements", "My Downloads")
+        binding.tvDownloadsHeader.text = if (allFiles.isNotEmpty()) {
+            "$baseTitle • ${formatFileSize(totalBytes)}"
+        } else {
+            "$baseTitle (${metaPrefs.getString("save_folder", "Download")}/Hammil)"
+        }
+
+        val files = allFiles.take(15)
         if (files.isEmpty()) {
             binding.tvDownloadsEmpty.visibility = View.VISIBLE
             return
@@ -1154,27 +1278,27 @@ class MainActivity : AppCompatActivity() {
             }
 
             val btnOpen = Button(this).apply {
-                text = "فتح"
+                text = tr("فتح", "Ouvrir", "Open")
                 textSize = 11f
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
                 backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.violet))
                 setOnClickListener { openMediaFile(file) }
             }
             val btnShare = Button(this).apply {
-                text = "مشاركة"
+                text = tr("مشاركة", "Partager", "Share")
                 textSize = 11f
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cyan))
                 backgroundTintList = ColorStateList.valueOf(Color.parseColor("#1F22D3EE"))
                 setOnClickListener { shareMediaFile(file) }
             }
             val btnDelete = Button(this).apply {
-                text = "حذف"
+                text = tr("حذف", "Suppr.", "Delete")
                 textSize = 11f
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.danger))
                 backgroundTintList = ColorStateList.valueOf(Color.parseColor("#26FB7185"))
                 setOnClickListener {
                     if (file.delete()) {
-                        showToast("تم حذف الملف")
+                        showToast(tr("تم حذف الملف", "Fichier supprimé", "File deleted"))
                         renderDownloadedFiles()
                     }
                 }
