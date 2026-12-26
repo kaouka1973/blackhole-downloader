@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_obsidian">#06060B</color>
+    <color name="bg_surface">#0F101B</color>
+    <color name="bg_card">#141526</color>
+    <color name="bg_input">#0A0B14</color>
+    <color name="border_subtle">#26FFFFFF</color>
+    <color name="violet">#7C3AED</color>
+    <color name="violet_light">#A78BFA</color>
+    <color name="fuchsia">#C026D3</color>
+    <color name="cyan">#22D3EE</color>
+    <color name="text_primary">#F8FAFC</color>
+    <color name="text_secondary">#94A3B8</color>
+    <color name="text_muted">#64748B</color>
+    <color name="success">#34D399</color>
+    <color name="danger">#FB7185</color>
+    <color name="danger_bg">#26FB7185</color>
+    <color name="success_bg">#1F34D399</color>
+    <color name="violet_bg">#267C3AED</color>
+</resources>
