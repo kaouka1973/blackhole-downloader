@@ -1,6 +1,6 @@
 {
-  "appId": "com.blackhole.downloader",
-  "appName": "BlackHole",
+  "appId": "com.hammil.downloader",
+  "appName": "حمّل",
   "webDir": "dist",
   "server": {
     "androidScheme": "http",

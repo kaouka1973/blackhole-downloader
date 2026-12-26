@@ -57,7 +57,7 @@ export default function App() {
     };
     const onAppInstalled = () => {
       setInstallPrompt(null);
-      showToast('تم تثبيت تطبيق BlackHole على جهازك بنجاح', 'success');
+      showToast('تم تثبيت تطبيق حمّل (Hammil) على جهازك بنجاح', 'success');
     };
 
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
@@ -297,7 +297,7 @@ export default function App() {
         />
 
         <footer className="pt-2 pb-4 text-center text-xs text-slate-500">
-          صُمم <span className="text-violet-300 font-semibold" dir="ltr">BlackHole</span> للعمل بسلاسة على الكمبيوتر والهاتف • يُنصح بتحميل المحتوى المسموح به فقط
+          صُمم <span className="text-violet-300 font-semibold">حمّل (Hammil)</span> للعمل بسلاسة على الكمبيوتر والهاتف • يُنصح بتحميل المحتوى المسموح به فقط
         </footer>
       </main>
 

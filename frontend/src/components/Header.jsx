@@ -71,9 +71,10 @@ export default function Header({ health, canInstallPwa, onInstallPwa, onOpenSett
         </div>
       </div>
 
-      <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-        <span className="hole-gradient-text" dir="ltr">
-          BlackHole
+      <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight flex flex-col items-center">
+        <span className="hole-gradient-text">حمّل</span>
+        <span className="mt-0.5 text-xs sm:text-sm font-semibold tracking-widest text-violet-300/80 uppercase" dir="ltr">
+          Hammil
         </span>
       </h1>
       <p className="mt-1.5 max-w-md text-sm sm:text-base text-slate-400">
