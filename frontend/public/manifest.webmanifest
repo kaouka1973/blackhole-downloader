@@ -1,0 +1,28 @@
+{
+  "name": "BlackHole | محمّل الفيديوهات والموسيقى",
+  "short_name": "BlackHole",
+  "description": "حمّل الفيديوهات والموسيقى من YouTube وTikTok وInstagram وFacebook وX بجودة عالية.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06060b",
+  "theme_color": "#06060b",
+  "categories": ["multimedia", "utilities", "music"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

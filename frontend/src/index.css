@@ -1,0 +1,57 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+    background-color: #06060b;
+    overflow-x: hidden;
+  }
+
+  /* Custom sleek scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: #0c0d16;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.25);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(124, 58, 237, 0.55);
+  }
+}
+
+.glass-card {
+  background: linear-gradient(145deg, rgba(20, 21, 36, 0.82), rgba(11, 12, 22, 0.9));
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hole-gradient-text {
+  background: linear-gradient(120deg, #c4b5fd 0%, #a78bfa 35%, #e879f9 65%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hole-gradient-btn {
+  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 50%, #06b6d4 100%);
+  background-size: 160% 160%;
+  transition: background-position 0.35s ease, transform 0.15s ease, box-shadow 0.25s ease;
+}
+
+.hole-gradient-btn:hover:not(:disabled) {
+  background-position: 100% 50%;
+  box-shadow: 0 10px 30px -8px rgba(124, 58, 237, 0.65);
+}
+
+.hole-gradient-btn:active:not(:disabled) {
+  transform: scale(0.985);
+}
