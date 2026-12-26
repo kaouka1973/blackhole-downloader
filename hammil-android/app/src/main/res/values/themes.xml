@@ -7,4 +7,8 @@
         <item name="android:statusBarColor">@color/bg_obsidian</item>
         <item name="android:navigationBarColor">@color/bg_obsidian</item>
     </style>
+
+    <style name="Theme.Hammil.Splash" parent="Theme.Hammil">
+        <item name="android:windowBackground">@drawable/bg_splash</item>
+    </style>
 </resources>
