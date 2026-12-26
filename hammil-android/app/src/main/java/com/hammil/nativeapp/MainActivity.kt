@@ -286,13 +286,13 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnRefreshDownloads.setOnClickListener {
             renderDownloadedFiles()
-            showToast("تم تحديث قائمة تحميلاتي")
+            showToast(tr("تم تحديث قائمة تحميلاتي", "Liste actualisée", "Downloads refreshed"))
         }
 
         binding.btnClearHistory.setOnClickListener {
             historyPrefs.edit().remove("items").apply()
             renderHistory()
-            showToast("تم مسح سجل الروابط")
+            showToast(tr("تم مسح سجل الروابط", "Historique effacé", "History cleared"))
         }
     }
 
@@ -438,7 +438,7 @@ class MainActivity : AppCompatActivity() {
                 showError(translateError(e))
             } finally {
                 binding.btnFetchInfo.isEnabled = true
-                binding.btnFetchInfo.text = "جلب التفاصيل / بحث"
+                binding.btnFetchInfo.text = tr("جلب التفاصيل / بحث", "Analyser / Rechercher", "Fetch / Search")
             }
         }
     }
@@ -516,7 +516,7 @@ class MainActivity : AppCompatActivity() {
                 showError(translateError(e))
             } finally {
                 binding.btnFetchInfo.isEnabled = true
-                binding.btnFetchInfo.text = "جلب التفاصيل / بحث"
+                binding.btnFetchInfo.text = tr("جلب التفاصيل / بحث", "Analyser / Rechercher", "Fetch / Search")
             }
         }
     }
@@ -588,8 +588,8 @@ class MainActivity : AppCompatActivity() {
         binding.etTrimEnd.hint = tr("إلى (مثال: 1:15)", "Fin (ex: 1:15)", "End (e.g. 1:15)")
         binding.cbSubtitles.text = tr("ترجمة عربية (.srt)", "Sous-titres AR (.srt)", "Arabic subtitles (.srt)")
         binding.cbPlaylist.text = tr("قائمة تشغيل كاملة", "Playlist complète", "Full playlist")
-        binding.btnAddToQueue.text = tr("+ إضافة للطابور", "+ Ajouter à la file", "+ Add to queue")
-        binding.btnSaveThumbnail.text = tr("حفظ الغلاف HD", "Miniature HD", "Save cover HD")
+        binding.btnAddToQueue.text = tr("+ للطابور", "+ File", "+ Queue")
+        binding.btnSaveThumbnail.text = tr("حفظ الغلاف HD", "Miniature HD", "Cover HD")
         binding.btnRefreshDownloads.text = tr("تحديث", "Actualiser", "Refresh")
         binding.tvDownloadsEmpty.text = tr("لا توجد ملفات محمّلة بعد", "Aucun fichier téléchargé", "No downloaded files yet")
         binding.tvHistoryHeader.text = tr("سجل الروابط", "Historique des liens", "Link history")
@@ -786,19 +786,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun convertLocalVideoToMp3(uri: Uri) {
         if (!HammilApp.isEngineReady) {
-            showError("المحرك لا يزال قيد التهيئة، انتظر لحظة.")
+            showError(tr("المحرك لا يزال قيد التهيئة، انتظر لحظة.", "Le moteur démarre...", "Engine is still initializing."))
             return
         }
-        val ffmpegPair = findFfmpegBinary()
-        if (ffmpegPair == null) {
-            showError("تعذّر العثور على أداة ffmpeg داخل الهاتف.")
-            return
-        }
-        val (ffmpeg, ldLibraryPath) = ffmpegPair
 
         binding.layoutProgress.visibility = View.VISIBLE
         binding.progressBar.isIndeterminate = true
-        binding.tvProgressStatus.text = "جاري تحويل الفيديو إلى MP3..."
+        binding.tvProgressStatus.text = tr("جاري تحويل الفيديو إلى MP3...", "Conversion en MP3...", "Converting video to MP3...")
         binding.btnLocalToMp3.isEnabled = false
 
         lifecycleScope.launch {
@@ -816,38 +810,32 @@ class MainActivity : AppCompatActivity() {
                     if (!downloadDir.exists()) downloadDir.mkdirs()
                     val outputMp3 = File(downloadDir, "$safeName.mp3")
 
-                    val pb = ProcessBuilder(
-                        ffmpeg.absolutePath,
-                        "-y",
-                        "-i", inputFile.absolutePath,
-                        "-vn",
-                        "-acodec", "libmp3lame",
-                        "-b:a", "192k",
-                        outputMp3.absolutePath
-                    ).redirectErrorStream(true)
-                    pb.environment()["LD_LIBRARY_PATH"] = ldLibraryPath
+                    // نستخدم YoutubeDL مع --enable-file-urls لأنه يضبط بيئة ومكتبات ffmpeg تلقائياً
+                    val req = YoutubeDLRequest("file://${inputFile.absolutePath}").apply {
+                        addOption("--enable-file-urls")
+                        addOption("--no-warnings")
+                        addOption("-x")
+                        addOption("--audio-format", "mp3")
+                        addOption("--audio-quality", "192K")
+                        addOption("-o", outputMp3.absolutePath)
+                    }
+                    YoutubeDL.getInstance().execute(req)
 
-                    val process = pb.start()
-                    val outputLog = process.inputStream.bufferedReader().readText()
-                    val exitCode = process.waitFor()
-                    if (exitCode != 0 || !outputMp3.exists()) {
-                        val lastErr = outputLog.lines()
-                            .lastOrNull { it.isNotBlank() }
-                            ?.take(120)
-                            ?: "code $exitCode"
-                        throw Exception("فشل التحويل: $lastErr")
+                    if (!outputMp3.exists() || outputMp3.length() == 0L) {
+                        throw Exception(tr("تعذّر إنشاء ملف MP3. تأكد أن الفيديو يحتوي على صوت.", "Impossible de créer le MP3.", "Failed to create MP3."))
                     }
                     outputMp3
                 }
 
                 MediaScannerConnection.scanFile(this@MainActivity, arrayOf(outFile.absolutePath), null, null)
+                recordDownloadedFile(outFile)
                 lastDownloadedFile = outFile
-                binding.tvLastDownloadTitle.text = "تم التحويل إلى MP3: ${outFile.name}"
+                binding.tvLastDownloadTitle.text = "${tr("تم التحويل إلى MP3:", "Converti en MP3 :", "Converted to MP3:")} ${outFile.name}"
                 binding.cardLastDownload.visibility = View.VISIBLE
                 renderDownloadedFiles()
-                showToast("تم التحويل وحفظ MP3 في ${downloadDir.parentFile?.name}/Hammil")
+                showToast(tr("تم التحويل إلى MP3 بنجاح", "Conversion MP3 réussie", "Converted to MP3 successfully"))
             } catch (e: Exception) {
-                showError("تعذّر تحويل الفيديو: ${e.message?.take(160) ?: "خطأ غير معروف"}")
+                showError(translateError(e))
             } finally {
                 tempInput?.delete()
                 binding.layoutProgress.visibility = View.GONE
@@ -894,7 +882,11 @@ class MainActivity : AppCompatActivity() {
     private fun renderQualityChoices() {
         binding.rgQualities.removeAllViews()
         val choices = if (isAudioMode) audioQualities else videoQualities
-        binding.tvQualityLabel.text = if (isAudioMode) "اختر جودة الصوت:" else "اختر جودة الفيديو:"
+        binding.tvQualityLabel.text = if (isAudioMode) {
+            tr("اختر جودة الصوت:", "Qualité audio :", "Audio quality:")
+        } else {
+            tr("اختر جودة الفيديو:", "Qualité vidéo :", "Video quality:")
+        }
 
         val defaultChoice = if (isAudioMode) {
             "192"
@@ -1125,6 +1117,7 @@ class MainActivity : AppCompatActivity() {
                     )
                     val newest = newFiles.maxByOrNull { it.lastModified() }
                     if (newest != null) {
+                        recordDownloadedFile(newest)
                         lastDownloadedFile = newest
                         binding.tvLastDownloadTitle.text = "تم الحفظ في Download/Hammil: ${newest.name}"
                         binding.cardLastDownload.visibility = View.VISIBLE
@@ -1164,12 +1157,88 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun listMediaFiles(): List<File> {
-        if (!downloadDir.exists()) return emptyList()
         val allowed = setOf("mp4", "webm", "mkv", "mp3", "m4a", "opus", "wav")
-        return downloadDir.walkTopDown()
-            .filter { it.isFile && it.extension.lowercase() in allowed }
-            .sortedByDescending { it.lastModified() }
-            .toList()
+        val found = linkedMapOf<String, File>()
+
+        // 1. فحص مجلد الحفظ الحالي مباشرة
+        if (downloadDir.exists()) {
+            downloadDir.walkTopDown()
+                .filter { it.isFile && it.extension.lowercase() in allowed }
+                .forEach { found[it.absolutePath] = it }
+        }
+
+        // 2. فحص جميع المجلدات الثلاثة المحتملة (Download/Movies/Music)/Hammil
+        val allDirs = listOf(
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Hammil"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Hammil"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Hammil")
+        )
+        allDirs.forEach { dir ->
+            if (dir.exists()) {
+                dir.walkTopDown()
+                    .filter { it.isFile && it.extension.lowercase() in allowed }
+                    .forEach { found[it.absolutePath] = it }
+            }
+        }
+
+        // 3. استرجاع الملفات المسجلة داخل SharedPreferences (يعمل دائماً حتى مع قيود Scoped Storage)
+        val savedRaw = metaPrefs.getString("saved_file_paths", "[]") ?: "[]"
+        try {
+            val arr = JSONArray(savedRaw)
+            for (i in 0 until arr.length()) {
+                val path = arr.optString(i)
+                if (path.isNotBlank()) {
+                    val f = File(path)
+                    if (f.exists() && f.isFile && f.extension.lowercase() in allowed) {
+                        found[f.absolutePath] = f
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        // 4. فحص MediaStore على Android 10+ لإظهار ملفات Hammil حتى بعد حذف التطبيق وإعادة تثبيته
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val projection = arrayOf(android.provider.MediaStore.MediaColumns.DATA)
+                val selection = "${android.provider.MediaStore.MediaColumns.DATA} LIKE ?"
+                val selectionArgs = arrayOf("%/Hammil/%")
+                val uris = listOf(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                    android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                )
+                uris.forEach { contentUri ->
+                    contentResolver.query(contentUri, projection, selection, selectionArgs, null)?.use { cursor ->
+                        val dataIdx = cursor.getColumnIndex(android.provider.MediaStore.MediaColumns.DATA)
+                        while (dataIdx >= 0 && cursor.moveToNext()) {
+                            val path = cursor.getString(dataIdx) ?: continue
+                            val f = File(path)
+                            if (f.exists() && f.isFile && f.extension.lowercase() in allowed) {
+                                found[f.absolutePath] = f
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        return found.values.sortedByDescending { it.lastModified() }
+    }
+
+    private fun recordDownloadedFile(file: File) {
+        val savedRaw = metaPrefs.getString("saved_file_paths", "[]") ?: "[]"
+        val arr = try { JSONArray(savedRaw) } catch (_: Exception) { JSONArray() }
+        val newArr = JSONArray()
+        newArr.put(file.absolutePath)
+        for (i in 0 until minOf(arr.length(), 49)) {
+            val path = arr.optString(i)
+            if (path.isNotBlank() && path != file.absolutePath) {
+                newArr.put(path)
+            }
+        }
+        metaPrefs.edit().putString("saved_file_paths", newArr.toString()).apply()
     }
 
     private fun getFileUri(file: File): Uri {
