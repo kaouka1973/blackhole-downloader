@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Clipboard } from '@capacitor/clipboard';
 import { AlertCircle } from 'lucide-react';
 import Header from './components/Header';
 import UrlInput from './components/UrlInput';
@@ -125,11 +127,17 @@ export default function App() {
 
   const handlePaste = async () => {
     try {
-      if (!navigator.clipboard?.readText) {
+      let text = '';
+      if (Capacitor.isNativePlatform()) {
+        const result = await Clipboard.read();
+        text = (result?.value || '').trim();
+      } else if (navigator.clipboard?.readText) {
+        text = (await navigator.clipboard.readText()).trim();
+      } else {
         showToast('المتصفح لا يدعم القراءة التلقائية من الحافظة. الصق الرابط يدوياً.', 'info');
         return;
       }
-      const text = (await navigator.clipboard.readText()).trim();
+
       if (!text) {
         showToast('الحافظة فارغة حالياً.', 'info');
         return;
@@ -195,7 +203,12 @@ export default function App() {
         return updated;
       });
 
-      showToast(`اكتمل التحميل بنجاح: ${result.filename}`, 'success');
+      showToast(
+        result.savedPath
+          ? `تم الحفظ في ${result.savedPath}: ${result.filename}`
+          : `اكتمل التحميل بنجاح: ${result.filename}`,
+        'success'
+      );
     } catch (err) {
       const msg = err.message || 'تعذّر إكمال التحميل.';
       setError(msg);

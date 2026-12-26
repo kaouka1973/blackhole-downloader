@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+
 const API_URL_STORAGE_KEY = 'blackhole_api_base_url';
 
 export function getDefaultApiBaseUrl() {
@@ -6,7 +9,6 @@ export function getDefaultApiBaseUrl() {
     return configured.replace(/\/+$/, '');
   }
   const { protocol, hostname } = window.location;
-  // يعمل تلقائياً على localhost أو من الهاتف عبر الشبكة المحلية (LAN)
   if (protocol === 'http:' || protocol === 'https:') {
     return `${protocol}//${hostname}:8000`;
   }
@@ -72,7 +74,7 @@ export async function checkBackendHealth(overrideBaseUrl) {
   const baseUrl = (overrideBaseUrl || getApiBaseUrl()).replace(/\/+$/, '');
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(`${baseUrl}/api/health`, {
       signal: controller.signal,
     });
@@ -133,6 +135,64 @@ function extractFilenameFromHeaders(response, fallbackName) {
   return fallbackName;
 }
 
+function sanitizeLocalFilename(filename, ext) {
+  const cleaned = (filename || `hammil-media.${ext}`)
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return `hammil-${Date.now()}.${ext}`;
+  return cleaned.includes('.') ? cleaned : `${cleaned}.${ext}`;
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result || '';
+      const base64 = typeof result === 'string' ? result.split(',')[1] || '' : '';
+      resolve(base64);
+    };
+    reader.onerror = () => reject(new Error('تعذّر تجهيز الملف للحفظ على الهاتف.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function saveBlobOnAndroid(blob, filename) {
+  const safeName = sanitizeLocalFilename(filename, blob.type.includes('audio') ? 'mp3' : 'mp4');
+
+  // طلب صلاحيات التخزين على إصدارات أندرويد التي تتطلبها
+  try {
+    const perm = await Filesystem.checkPermissions();
+    if (perm.publicStorage !== 'granted') {
+      await Filesystem.requestPermissions();
+    }
+  } catch {
+    // على أندرويد 13+ قد لا تكون الصلاحية التقليدية مطلوبة للكتابة في المسارات المسموحة
+  }
+
+  const base64Data = await blobToBase64(blob);
+
+  // المحاولة الأولى: الحفظ مباشرة في مجلد Download/Hammil
+  try {
+    const written = await Filesystem.writeFile({
+      path: `Download/Hammil/${safeName}`,
+      data: base64Data,
+      directory: Directory.ExternalStorage,
+      recursive: true,
+    });
+    return { savedPath: 'Download/Hammil', uri: written.uri, filename: safeName };
+  } catch {
+    // المحاولة الثانية (Fallback آمن لجميع إصدارات أندرويد): مجلد Documents/Hammil
+    const written = await Filesystem.writeFile({
+      path: `Hammil/${safeName}`,
+      data: base64Data,
+      directory: Directory.Documents,
+      recursive: true,
+    });
+    return { savedPath: 'Documents/Hammil', uri: written.uri, filename: safeName };
+  }
+}
+
 export async function downloadMediaFile({ url, type, quality, fallbackTitle, onProgress, signal }) {
   onProgress?.({ phase: 'preparing', percent: null, loaded: 0, total: 0 });
 
@@ -156,8 +216,11 @@ export async function downloadMediaFile({ url, type, quality, fallbackTitle, onP
   }
 
   const ext = type === 'audio' ? 'mp3' : 'mp4';
-  const safeFallback = `${(fallbackTitle || 'blackhole-media').replace(/[<>:"/\\|?*]/g, '').trim() || 'blackhole-media'}.${ext}`;
-  const filename = extractFilenameFromHeaders(res, safeFallback);
+  const safeFallback = sanitizeLocalFilename(
+    `${(fallbackTitle || 'hammil-media').replace(/[<>:"/\\|?*]/g, '').trim() || 'hammil-media'}.${ext}`,
+    ext
+  );
+  const filename = sanitizeLocalFilename(extractFilenameFromHeaders(res, safeFallback), ext);
 
   const totalBytes = Number(res.headers.get('Content-Length') || 0);
   const contentType = res.headers.get('Content-Type') || (type === 'audio' ? 'audio/mpeg' : 'video/mp4');
@@ -184,6 +247,13 @@ export async function downloadMediaFile({ url, type, quality, fallbackTitle, onP
 
   onProgress?.({ phase: 'saving', percent: 100, loaded: blob.size, total: blob.size });
 
+  // حفظ أصلي على أندرويد داخل مجلد Download/Hammil (أو Documents/Hammil كبديل آمن)
+  if (Capacitor.isNativePlatform()) {
+    const saved = await saveBlobOnAndroid(blob, filename);
+    return { filename: saved.filename, size: blob.size, savedPath: saved.savedPath };
+  }
+
+  // الحفظ العادي في المتصفح (كمبيوتر / PWA)
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = objectUrl;
@@ -194,5 +264,5 @@ export async function downloadMediaFile({ url, type, quality, fallbackTitle, onP
 
   setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
 
-  return { filename, size: blob.size };
+  return { filename, size: blob.size, savedPath: 'التنزيلات' };
 }
