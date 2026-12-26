@@ -289,7 +289,8 @@ class MainActivity : AppCompatActivity() {
         }
         binding.tvDetectedPlatform.setTextColor(accentColor)
         binding.tvPlatform.setTextColor(accentColor)
-        binding.btnModeVideo.strokeColor = ColorStateList.valueOf(accentColor)
+        (binding.btnModeVideo as? com.google.android.material.button.MaterialButton)?.strokeColor =
+            ColorStateList.valueOf(accentColor)
     }
 
     private fun initEngineInBackground() {
