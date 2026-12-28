@@ -13,8 +13,8 @@ android {
         applicationId = "com.hammil.nativeapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 6
-        versionName = "3.1.1"
+        versionCode = 7
+        versionName = "3.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

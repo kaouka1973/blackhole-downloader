@@ -13,6 +13,7 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -28,6 +29,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.TextView
@@ -74,6 +76,9 @@ class MainActivity : AppCompatActivity() {
     private var activeProcessId: String? = null
     private var lastDownloadedFile: File? = null
     private var pendingAutoFetchUrl: String? = null
+    private var showAllDownloads: Boolean = false
+    private var showAllHistory: Boolean = false
+    private var downloadsFilter: String = "all" // all | video | audio
 
     private val videoQualities = mutableListOf("1080p", "720p", "480p", "360p")
     private val audioQualities = listOf("320", "192", "128")
@@ -622,7 +627,7 @@ class MainActivity : AppCompatActivity() {
         )
 
         AlertDialog.Builder(this)
-            .setTitle("${tr("إعدادات حمّل", "Paramètres Hammil", "Hammil Settings")} (v3.1.0)")
+            .setTitle("${tr("إعدادات حمّل", "Paramètres Hammil", "Hammil Settings")} (v3.2.0)")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> {
@@ -1296,6 +1301,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatRelativeDate(timeMs: Long): String {
+        val diffSec = maxOf(0L, (System.currentTimeMillis() - timeMs) / 1000L)
+        return when {
+            diffSec < 60 -> tr("الآن", "à l'instant", "just now")
+            diffSec < 3600 -> {
+                val m = diffSec / 60
+                tr("منذ $m د", "il y a $m min", "${m}m ago")
+            }
+            diffSec < 86400 -> {
+                val h = diffSec / 3600
+                tr("منذ $h س", "il y a $h h", "${h}h ago")
+            }
+            else -> {
+                val d = diffSec / 86400
+                tr("منذ $d ي", "il y a $d j", "${d}d ago")
+            }
+        }
+    }
+
+    private fun loadLocalVideoThumbnail(file: File): Bitmap? {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                ?: retriever.frameAtTime
+        } catch (_: Exception) {
+            null
+        } finally {
+            try {
+                retriever.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun renderDownloadedFiles() {
         binding.layoutDownloadedFiles.removeAllViews()
         val allFiles = listMediaFiles()
@@ -1307,35 +1349,137 @@ class MainActivity : AppCompatActivity() {
             "$baseTitle (${metaPrefs.getString("save_folder", "Download")}/Hammil)"
         }
 
-        val files = allFiles.take(15)
-        if (files.isEmpty()) {
+        if (allFiles.isEmpty()) {
+            binding.tvDownloadsEmpty.visibility = View.VISIBLE
+            return
+        }
+
+        // شريط تصفية أنيق: الكل / فيديو / صوت
+        val filterRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6); bottomMargin = dp(4) }
+        }
+        val filterOptions = listOf(
+            "all" to tr("الكل", "Tout", "All"),
+            "video" to tr("فيديو", "Vidéo", "Video"),
+            "audio" to tr("صوت", "Audio", "Audio")
+        )
+        filterOptions.forEach { (key, label) ->
+            val active = downloadsFilter == key
+            val pill = Button(this).apply {
+                text = label
+                textSize = 11f
+                isAllCaps = false
+                setTextColor(
+                    if (active) Color.WHITE
+                    else ContextCompat.getColor(this@MainActivity, R.color.text_secondary)
+                )
+                backgroundTintList = ColorStateList.valueOf(
+                    if (active) ContextCompat.getColor(this@MainActivity, R.color.violet)
+                    else Color.parseColor("#18FFFFFF")
+                )
+                setPadding(dp(8), 0, dp(8), 0)
+                setOnClickListener {
+                    downloadsFilter = key
+                    renderDownloadedFiles()
+                }
+            }
+            filterRow.addView(
+                pill,
+                LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(6) }
+            )
+        }
+        binding.layoutDownloadedFiles.addView(filterRow)
+
+        val videoExts = setOf("mp4", "webm", "mkv")
+        val audioExts = setOf("mp3", "m4a", "opus", "wav")
+        val filteredFiles = when (downloadsFilter) {
+            "video" -> allFiles.filter { it.extension.lowercase() in videoExts }
+            "audio" -> allFiles.filter { it.extension.lowercase() in audioExts }
+            else -> allFiles
+        }
+
+        if (filteredFiles.isEmpty()) {
+            binding.tvDownloadsEmpty.text = tr(
+                "لا توجد ملفات في هذا القسم",
+                "Aucun fichier dans cette catégorie",
+                "No files in this category"
+            )
             binding.tvDownloadsEmpty.visibility = View.VISIBLE
             return
         }
         binding.tvDownloadsEmpty.visibility = View.GONE
 
-        files.forEach { file ->
+        // عرض آخر 3 تحميلات فقط افتراضياً، مع زر عرض الكل
+        val visibleFiles = if (showAllDownloads) filteredFiles else filteredFiles.take(3)
+
+        visibleFiles.forEach { file ->
+            val isAudio = file.extension.lowercase() in audioExts
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_input)
-                setPadding(24, 18, 24, 16)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 12 }
+                ).apply { topMargin = dp(8) }
             }
 
+            // صف المعاينة المصغّرة + الاسم + التفاصيل
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+
+            if (isAudio) {
+                val audioBadge = TextView(this).apply {
+                    text = "♪"
+                    textSize = 22f
+                    gravity = Gravity.CENTER
+                    setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cyan))
+                    setBackgroundColor(Color.parseColor("#1F22D3EE"))
+                }
+                topRow.addView(audioBadge, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(10) })
+            } else {
+                val thumbView = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setBackgroundColor(Color.parseColor("#1A1B2E"))
+                }
+                topRow.addView(thumbView, LinearLayout.LayoutParams(dp(72), dp(54)).apply { marginEnd = dp(10) })
+                lifecycleScope.launch {
+                    val bmp = withContext(Dispatchers.IO) { loadLocalVideoThumbnail(file) }
+                    if (bmp != null) {
+                        thumbView.setImageBitmap(bmp)
+                    }
+                }
+            }
+
+            val infoCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
             val tvName = TextView(this).apply {
                 text = file.name
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
                 textSize = 13f
                 maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val tvSize = TextView(this).apply {
-                text = "${file.extension.uppercase()} • ${formatFileSize(file.length())}"
+                text = "${file.extension.uppercase()} • ${formatFileSize(file.length())} • ${formatRelativeDate(file.lastModified())}"
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cyan))
                 textSize = 11f
             }
+            infoCol.addView(tvName)
+            infoCol.addView(tvSize)
+            topRow.addView(infoCol)
 
             val actionsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1343,12 +1487,13 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 8 }
+                ).apply { topMargin = dp(8) }
             }
 
             val btnOpen = Button(this).apply {
                 text = tr("فتح", "Ouvrir", "Open")
                 textSize = 11f
+                isAllCaps = false
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
                 backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.violet))
                 setOnClickListener { openMediaFile(file) }
@@ -1356,6 +1501,7 @@ class MainActivity : AppCompatActivity() {
             val btnShare = Button(this).apply {
                 text = tr("مشاركة", "Partager", "Share")
                 textSize = 11f
+                isAllCaps = false
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.cyan))
                 backgroundTintList = ColorStateList.valueOf(Color.parseColor("#1F22D3EE"))
                 setOnClickListener { shareMediaFile(file) }
@@ -1363,27 +1509,59 @@ class MainActivity : AppCompatActivity() {
             val btnDelete = Button(this).apply {
                 text = tr("حذف", "Suppr.", "Delete")
                 textSize = 11f
+                isAllCaps = false
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.danger))
                 backgroundTintList = ColorStateList.valueOf(Color.parseColor("#26FB7185"))
                 setOnClickListener {
-                    if (file.delete()) {
-                        showToast(tr("تم حذف الملف", "Fichier supprimé", "File deleted"))
-                        renderDownloadedFiles()
-                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(tr("تأكيد الحذف", "Confirmer la suppression", "Confirm delete"))
+                        .setMessage(file.name)
+                        .setPositiveButton(tr("حذف", "Supprimer", "Delete")) { _, _ ->
+                            if (file.delete()) {
+                                showToast(tr("تم حذف الملف", "Fichier supprimé", "File deleted"))
+                                renderDownloadedFiles()
+                            }
+                        }
+                        .setNegativeButton(tr("إلغاء", "Annuler", "Cancel"), null)
+                        .show()
                 }
             }
 
-            val btnParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = 8
-            }
-            actionsRow.addView(btnOpen, btnParams)
-            actionsRow.addView(btnShare, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 8 })
-            actionsRow.addView(btnDelete, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f))
+            actionsRow.addView(btnOpen, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) })
+            actionsRow.addView(btnShare, LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) })
+            actionsRow.addView(btnDelete, LinearLayout.LayoutParams(0, dp(38), 0.85f))
 
-            container.addView(tvName)
-            container.addView(tvSize)
+            container.addView(topRow)
             container.addView(actionsRow)
             binding.layoutDownloadedFiles.addView(container)
+        }
+
+        // زر عرض الكل / عرض آخر 3 فقط
+        if (filteredFiles.size > 3) {
+            val btnToggleAll = Button(this).apply {
+                text = if (showAllDownloads) {
+                    tr("عرض آخر 3 فقط ▲", "Afficher les 3 derniers ▲", "Show last 3 only ▲")
+                } else {
+                    tr(
+                        "عرض الكل (${filteredFiles.size}) ▼",
+                        "Voir tout (${filteredFiles.size}) ▼",
+                        "Show all (${filteredFiles.size}) ▼"
+                    )
+                }
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.violet_light))
+                backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.violet_bg))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(40)
+                ).apply { topMargin = dp(10) }
+                setOnClickListener {
+                    showAllDownloads = !showAllDownloads
+                    renderDownloadedFiles()
+                }
+            }
+            binding.layoutDownloadedFiles.addView(btnToggleAll)
         }
     }
 
@@ -1418,16 +1596,17 @@ class MainActivity : AppCompatActivity() {
         binding.tvHistoryEmpty.visibility = View.GONE
         binding.btnClearHistory.visibility = View.VISIBLE
 
-        for (i in 0 until arr.length()) {
+        val limit = if (showAllHistory) arr.length() else minOf(arr.length(), 3)
+        for (i in 0 until limit) {
             val item = arr.optJSONObject(i) ?: continue
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_input)
-                setPadding(24, 18, 24, 18)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = 12 }
+                ).apply { topMargin = dp(8) }
                 setOnClickListener {
                     binding.etUrl.setText(item.optString("url"))
                     fetchInfo()
@@ -1438,6 +1617,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
                 textSize = 13f
                 maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val tvMeta = TextView(this).apply {
                 text = "${item.optString("platform")} • ${item.optString("label")}"
@@ -1447,6 +1627,33 @@ class MainActivity : AppCompatActivity() {
             row.addView(tvTitle)
             row.addView(tvMeta)
             binding.layoutHistoryItems.addView(row)
+        }
+
+        if (arr.length() > 3) {
+            val btnToggleHistory = Button(this).apply {
+                text = if (showAllHistory) {
+                    tr("عرض آخر 3 فقط ▲", "Afficher les 3 derniers ▲", "Show last 3 only ▲")
+                } else {
+                    tr(
+                        "عرض الكل (${arr.length()}) ▼",
+                        "Voir tout (${arr.length()}) ▼",
+                        "Show all (${arr.length()}) ▼"
+                    )
+                }
+                textSize = 12f
+                isAllCaps = false
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.violet_light))
+                backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@MainActivity, R.color.violet_bg))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(38)
+                ).apply { topMargin = dp(10) }
+                setOnClickListener {
+                    showAllHistory = !showAllHistory
+                    renderHistory()
+                }
+            }
+            binding.layoutHistoryItems.addView(btnToggleHistory)
         }
     }
 
